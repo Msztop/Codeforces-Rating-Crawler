@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>Codeforces 选手数据看板</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script src="user_list.js"></script>
+    <style>
+        body { background-color: #f4f6f9; font-family: 'Segoe UI', sans-serif; margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .control-panel { background: #1e88e5; color: white; padding: 16px 24px; border-radius: 12px; margin-bottom: 24px; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 4px 12px rgba(30,136,229,0.2); }
+        .selector-box { display: flex; align-items: center; gap: 12px; }
+        select { padding: 8px 16px; border-radius: 8px; border: none; font-size: 16px; font-weight: bold; color: #1e88e5; outline: none; }
+        .header-card { background: white; border-radius: 16px; padding: 24px; box-shadow: 0 4px 16px rgba(0,0,0,0.05); display: flex; align-items: center; margin-bottom: 24px; }
+        .avatar { width: 100px; height: 100px; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 4px 8px rgba(0,0,0,0.1); margin-right: 24px; }
+        .user-info h1 { margin: 0 0 8px 0; font-size: 28px; }
+        .badge { display: inline-block; padding: 4px 12px; border-radius: 20px; color: white; font-weight: bold; font-size: 14px; }
+        .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+        .stat-box { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); text-align: center; }
+        .stat-box .num { font-size: 24px; font-weight: bold; margin-top: 8px; color: #1e88e5; }
+        .chart-box { background: white; padding: 24px; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.05); margin-bottom: 24px; }
+        .range-buttons { display: flex; gap: 8px; margin-bottom: 12px; }
+        .range-buttons button { border: 1px solid #90caf9; background: #fff; color: #1565c0; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+        .range-buttons button.active { background: #1e88e5; color: #fff; }
+        table { width: 100%; border-collapse: collapse; background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,0.05); }
+        th, td { padding: 14px 16px; text-align: left; border-bottom: 1px solid #eeeeee; }
+        th { background-color: #f8f9fa; font-weight: 600; }
+        tr:hover { background-color: #fdfdfd; }
+        .prob-tag { display: inline-block; padding: 2px 6px; background: #e3f2fd; color: #0d47a1; border-radius: 4px; font-size: 12px; font-weight: bold; margin-right: 4px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="control-panel">
+            <h2>Codeforces 选手数据看板</h2>
+            <div class="selector-box">
+                <span>选择选手：</span>
+                <select id="user-select" onchange="switchUser(this.value)"></select>
+            </div>
+        </div>
+
+        <div class="header-card">
+            <img id="user-avatar" class="avatar" src="" alt="Avatar">
+            <div class="user-info">
+                <h1 id="user-handle">--</h1>
+                <div id="user-rank" class="badge">--</div>
+            </div>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-box"><div>当前 Rating</div><div id="stat-rating" class="num">--</div></div>
+            <div class="stat-box"><div>最高 Rating</div><div id="stat-max" class="num">--</div></div>
+            <div class="stat-box"><div>总参赛场次</div><div id="stat-total" class="num">--</div></div>
+            <div class="stat-box" style="border: 1px solid #ffb74d; background: #fffde7;">
+                <div style="font-weight: bold; color: #f57c00;">近 180 天参赛 (最高分)</div>
+                <div id="stat-180" class="num" style="color: #f57c00;">--</div>
+            </div>
+        </div>
+
+        <div class="chart-box">
+            <h3>Rating 变化趋势</h3>
+            <div id="rating-chart" style="width: 100%; height: 320px;"></div>
+        </div>
+
+        <div class="chart-box">
+            <h3>通过题目难度分布</h3>
+            <div class="range-buttons">
+                <button class="active" data-range="all">全部</button>
+                <button data-range="365">最近一年</button>
+                <button data-range="180">最近 180 天</button>
+                <button data-range="30">最近 1 个月</button>
+            </div>
+            <div id="difficulty-chart" style="width: 100%; height: 300px;"></div>
+        </div>
+
+        <div class="chart-box">
+            <h3>已保存用户列表</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>用户 ID</th>
+                        <th>当前 Rating</th>
+                        <th>头衔</th>
+                        <th>比赛次数</th>
+                        <th>最高 Rating</th>
+                        <th>近 180 天</th>
+                    </tr>
+                </thead>
+                <tbody id="user-summary-body"></tbody>
+            </table>
+        </div>
+
+        <div class="chart-box">
+            <h3>比赛历史及赛后补题明细（按时间倒序）</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>赛事名称</th>
+                        <th>比赛时间</th>
+                        <th>排名</th>
+                        <th>赛前 Rating</th>
+                        <th>赛后 Rating</th>
+                        <th>获得分数</th>
+                        <th>赛中通过题</th>
+                        <th>赛后补题情况</th>
+                    </tr>
+                </thead>
+                <tbody id="contest-table-body"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        var myChart = echarts.init(document.getElementById('rating-chart'));
+        var barChart = echarts.init(document.getElementById('difficulty-chart'));
+        var allUserData = {};
+        var currentData = null;
+        var currentRange = 'all';
+
+        function getCFColor(rating) {
+            if (rating >= 3000) return '#aa0000';
+            if (rating >= 2600) return '#ff3333';
+            if (rating >= 2400) return '#ff7777';
+            if (rating >= 2300) return '#ffbb55';
+            if (rating >= 2100) return '#ffcc88';
+            if (rating >= 1900) return '#aa00aa';
+            if (rating >= 1600) return '#0000ff';
+            if (rating >= 1400) return '#03a89e';
+            if (rating >= 1200) return '#008000';
+            return '#808080';
+        }
+
+        function showProblemTags(problems) {
+            if (!problems || problems.length === 0) {
+                return `<span style="color:#9e9e9e">无</span>`;
+            }
+
+            return problems.map(p => {
+                if (typeof p === 'string') {
+                    return `<span class="prob-tag">${p}</span>`;
+                }
+                const ratingText = p.rating ? `${p.rating}` : '未知';
+                const scoreText = p.score ? ` / ${p.score}分` : '';
+                return `<span class="prob-tag">${p.index} (${ratingText}${scoreText})</span>`;
+            }).join('');
+        }
+
+        function updateRangeButtons() {
+            document.querySelectorAll('.range-buttons button').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.range === currentRange);
+            });
+        }
+
+        function getProblemBuckets(cfData, range) {
+            var levelMap = {"800-1199": 0, "1200-1499": 0, "1500-1899": 0, "1900-2199": 0, "2200+": 0, "未知": 0};
+            var nowSeconds = Math.floor(Date.now() / 1000);
+            var minTime = 0;
+            if (range !== 'all') minTime = nowSeconds - Number(range) * 24 * 3600;
+
+            if (cfData.solvedProblems && cfData.solvedProblems.length > 0) {
+                cfData.solvedProblems.forEach(p => {
+                    if (minTime && p.acceptedTimeSeconds < minTime) return;
+
+                    const r = Number(p.rating || 0);
+                    if (r === 0) levelMap["未知"]++;
+                    else if (r < 1200) levelMap["800-1199"]++;
+                    else if (r < 1500) levelMap["1200-1499"]++;
+                    else if (r < 1900) levelMap["1500-1899"]++;
+                    else if (r < 2200) levelMap["1900-2199"]++;
+                    else levelMap["2200+"]++;
+                });
+            } else {
+                cfData.history.forEach(c => {
+                    if (c.newRating < 1200) levelMap["800-1199"] += (c.passedProblems ? c.passedProblems.length : 2);
+                    else if (c.newRating < 1500) levelMap["1200-1499"] += (c.passedProblems ? c.passedProblems.length : 2);
+                    else if (c.newRating < 1900) levelMap["1500-1899"] += (c.passedProblems ? c.passedProblems.length : 1);
+                    else if (c.newRating < 2200) levelMap["1900-2199"] += 1;
+                    else levelMap["2200+"] += 1;
+                });
+            }
+
+            return levelMap;
+        }
+
+        function renderDifficultyChart() {
+            if (!currentData) return;
+
+            updateRangeButtons();
+            const levelMap = getProblemBuckets(currentData, currentRange);
+            barChart.setOption({
+                tooltip: { trigger: 'axis' },
+                xAxis: { type: 'category', data: Object.keys(levelMap) },
+                yAxis: { type: 'value' },
+                series: [{ name: '题目数量', type: 'bar', data: Object.values(levelMap), itemStyle: { color: '#4caf50' } }]
+            }, true);
+        }
+
+        function renderUserSummary() {
+            const tbody = document.getElementById('user-summary-body');
+            tbody.innerHTML = "";
+
+            Object.values(allUserData).forEach(user => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><button style="border:none;background:none;color:#1565c0;font-weight:bold;cursor:pointer;" onclick="switchUser('${user.handle}')">${user.handle}</button></td>
+                    <td style="color:${getCFColor(user.rating)};font-weight:bold;">${user.rating || '--'}</td>
+                    <td>${user.rank || '--'}</td>
+                    <td>${user.totalContests || 0}</td>
+                    <td>${user.maxRating || '--'}</td>
+                    <td>${user.recentContests180 || 0} 场 / ${user.recentMaxRating180 || 0}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // 把已有的用户放进下拉框
+        const selectDom = document.getElementById('user-select');
+        if (typeof userList !== 'undefined' && userList.length > 0) {
+            userList.forEach(username => {
+                const opt = document.createElement('option');
+                opt.value = username; opt.innerText = username;
+                selectDom.appendChild(opt);
+            });
+            switchUser(userList[0]);
+        } else {
+            selectDom.innerHTML = "<option>暂无选手数据</option>";
+        }
+
+        function switchUser(username) {
+            if (!username || username.includes("暂无")) return;
+            const oldScript = document.getElementById('dynamic-data-script');
+            if (oldScript) oldScript.remove();
+
+            const script = document.createElement('script');
+            script.id = 'dynamic-data-script';
+            script.src = `data_${username}.js?t=` + new Date().getTime();
+            script.onload = function() {
+                allUserData[window.currentCfData.handle] = window.currentCfData;
+                renderUserSummary();
+                renderDashboard(window.currentCfData);
+            };
+            document.head.appendChild(script);
+        }
+
+        function loadAllUserSummaries() {
+            if (typeof userList === 'undefined') return;
+
+            userList.forEach(username => {
+                if (allUserData[username]) return;
+
+                const script = document.createElement('script');
+                script.src = `data_${username}.js?t=` + new Date().getTime();
+                script.onload = function() {
+                    if (window.currentCfData) {
+                        allUserData[window.currentCfData.handle] = window.currentCfData;
+                        renderUserSummary();
+                    }
+                };
+                document.head.appendChild(script);
+            });
+        }
+
+        function renderDashboard(cfData) {
+            if (!cfData) return;
+            currentData = cfData;
+
+            // 上面那块用户信息
+            document.getElementById('user-handle').innerText = cfData.handle;
+            document.getElementById('user-handle').style.color = getCFColor(cfData.rating);
+            document.getElementById('user-avatar').src = cfData.avatar || 'https://userpic.codeforces.org/no-title.jpg';
+            const rankBadge = document.getElementById('user-rank');
+            rankBadge.innerText = cfData.rank;
+            rankBadge.style.backgroundColor = getCFColor(cfData.rating);
+
+            document.getElementById('stat-rating').innerText = cfData.rating;
+            document.getElementById('stat-max').innerText = cfData.maxRating;
+            document.getElementById('stat-total').innerText = cfData.totalContests + ' 场';
+            document.getElementById('stat-180').innerText = cfData.recentContests180 + ' 场 (' + cfData.recentMaxRating180 + ')';
+
+            // rating 折线图
+            var xData = [], yData = [];
+            cfData.history.forEach((c, index) => {
+                xData.push('第 ' + (index + 1) + ' 场'); yData.push(c.newRating);
+            });
+            myChart.setOption({
+                tooltip: { trigger: 'axis' },
+                xAxis: { type: 'category', data: xData },
+                yAxis: { type: 'value', scale: true },
+                series: [{ name: 'Rating', type: 'line', data: yData, smooth: true }]
+            }, true);
+
+            renderDifficultyChart();
+
+            // 下面是比赛明细表格
+            const tbody = document.getElementById('contest-table-body');
+            tbody.innerHTML = "";
+            for (let i = cfData.history.length - 1; i >= 0; i--) {
+                const c = cfData.history[i];
+                const diff = c.newRating - c.oldRating;
+                const diffText = diff >= 0 ? '+' + diff : diff;
+                const diffColor = diff >= 0 ? '#4caf50' : '#f44336';
+
+                let probHtml = showProblemTags(c.passedProblems);
+                let upsolveHtml = showProblemTags(c.upsolveProblems);
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td style="font-weight: 500;">${c.contestName}</td>
+                    <td style="font-size:13px; color:#666;">${c.contestTime || '--'}</td>
+                    <td><span style="font-weight: bold;">${c.rank}</span></td>
+                    <td>${c.oldRating}</td>
+                    <td><span style="font-weight:bold; color:${getCFColor(c.newRating)}">${c.newRating}</span> (<span style="color:${diffColor}">${diffText}</span>)</td>
+                    <td>${c.contestScore || 0}</td>
+                    <td>${probHtml}</td>
+                    <td>${upsolveHtml}</td>
+                `;
+                tbody.appendChild(tr);
+            }
+        }
+
+        document.querySelectorAll('.range-buttons button').forEach(btn => {
+            btn.addEventListener('click', function() {
+                currentRange = this.dataset.range;
+                renderDifficultyChart();
+            });
+        });
+
+        loadAllUserSummaries();
+    </script>
+</body>
+</html>

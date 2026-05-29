@@ -1,0 +1,18 @@
+.DS_Store
+._*
+
+# build output
+my_crawler
+a.out
+*.o
+*.dSYM/
+
+# local/generated files
+user_record.csv
+web/user_record.csv
+
+# course submission/private files
+*.docx
+*.zip
+*.heic
+*.HEIC
